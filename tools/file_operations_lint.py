@@ -45,6 +45,7 @@ _LINTER_UNUSABLE_PATTERNS = {
         'this is not the tsc command you are looking for',  # tsc not installed locally
         'could not determine executable to run',
         'not found in npm registry',
+        'npx canceled due to missing packages',  # npx --no-install when tsc is not installed locally
     ),
     'rustfmt': (
         'no input filename given',  # outside a Cargo project

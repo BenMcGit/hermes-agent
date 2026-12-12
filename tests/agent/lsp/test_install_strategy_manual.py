@@ -205,3 +205,18 @@ def test_auto_strategy_still_treats_missing_binary_as_runnable(world):
         assert resolved.server.server_id == "gopls"
     finally:
         svc.shutdown()
+
+
+def test_npx_no_install_missing_package_counts_as_unusable_linter():
+    """npx --no-install exits with 'npx canceled due to missing packages' when tsc is absent;
+    the shell linter must skip cleanly instead of flagging false syntax errors."""
+    from tools.file_operations_lint import _looks_like_linter_unusable
+
+    assert _looks_like_linter_unusable(
+        "npx",
+        'npm error npx canceled due to missing packages and no YES option: ["tsc@2.0.4"]\n',
+    ) is True
+    assert _looks_like_linter_unusable(
+        "npx",
+        "app.ts(1,1): error TS2304: Cannot find name 'foo'.\n",
+    ) is False
