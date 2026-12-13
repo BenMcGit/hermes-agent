@@ -516,6 +516,8 @@ export interface InputHandlerContext {
     actions: ComposerActions
     refs: ComposerRefs
     state: ComposerState
+    /** The next-prompt ghost painted in the composer (`paintedPromptSuggestion`), or null. */
+    suggestion?: null | string
   }
   gateway: GatewayServices
   terminal: {
@@ -683,6 +685,8 @@ export interface AppLayoutComposerProps {
   queueEditIdx: null | number
   queuedDisplay: string[]
   submit: (value: string) => void
+  /** The next-prompt ghost to paint in the empty composer, or null. */
+  suggestion?: null | string
   updateInput: StateSetter<string>
   voiceRecordKey: ParsedVoiceRecordKey
 }

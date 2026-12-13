@@ -36,12 +36,23 @@ import {
   SENSITIVE_PROMPTS
 } from './overlayStore.js'
 import { togglePasteSections } from './pasteStore.js'
+import { handlePromptSuggestionKey } from './promptSuggestionStore.js'
 import { respondToServerRequest } from './serverRequestStore.js'
 import { turnController } from './turnController.js'
 import { patchTurnState } from './turnStore.js'
 import { $uiState, getUiState } from './uiStore.js'
 
 const isCtrl = (key: { ctrl: boolean }, ch: string, target: string) => key.ctrl && ch.toLowerCase() === target
+
+// The prompts that own every key but Ctrl+C and scrolling while open.
+const promptOverlayOpen = (overlay: ReturnType<typeof $overlayState.get>) =>
+  overlay.approval ||
+  overlay.billing ||
+  overlay.clarify ||
+  overlay.confirm ||
+  overlay.connection ||
+  overlay.rewind ||
+  overlay.subscription
 
 export const shouldAllowIdleHotkeyExit = (dashboardTuiMode = DASHBOARD_TUI_MODE) => !dashboardTuiMode
 
@@ -700,6 +711,12 @@ export function useInputHandlers(ctx: InputHandlerContext): InputHandlerResult {
       lastEscRef.current = isDouble || isVoiceKey ? 0 : now
     }
 
+    const menuOpen = cState.completions.length > 0
+
+    if (handlePromptSuggestionKey(key, isVoiceKey ? null : composer.suggestion, menuOpen, cActions.setInput)) {
+      return
+    }
+
     const escHandled = handleEscBacktrack({
       actions,
       cActions,
@@ -730,15 +747,7 @@ export function useInputHandlers(ctx: InputHandlerContext): InputHandlerResult {
       // answering felt like the prompt had locked the entire UI.  Explicitly
       // skip the prompt-overlay early-return for scroll keys so they fall
       // through to the wheel / PageUp / Shift+arrow handlers below.
-      const promptOverlay =
-        overlay.approval ||
-        overlay.billing ||
-        overlay.clarify ||
-        overlay.confirm ||
-        overlay.connection ||
-        overlay.rewind ||
-        overlay.subscription
-
+      const promptOverlay = promptOverlayOpen(overlay)
       const fallThroughForScroll = promptOverlay && shouldFallThroughForScroll(key)
 
       // Default-mode backtrack browses the real transcript: ↑↓/jk scroll it a row.

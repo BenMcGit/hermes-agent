@@ -2862,6 +2862,7 @@ export const ruOverrides = {
     placeholderStarting: 'Запуск Hermes...',
     placeholderReconnecting: 'Переподключение к Hermes…',
     placeholderFollowUp: 'Отправить продолжение',
+    useSuggestion: 'Использовать подсказку',
     browseAllSessions: 'Все сеансы…',
     newSessionPlaceholders: [
       'Что будем делать?',

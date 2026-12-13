@@ -1220,6 +1220,7 @@
     "composer.url",
     "composer.urlHintPre",
     "composer.urlPlaceholder",
+    "composer.useSuggestion",
     "composer.voiceAccessAddKey",
     "composer.voiceAccessApiKeyOnly",
     "composer.voiceAccessAuto",
