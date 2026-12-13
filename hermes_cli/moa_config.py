@@ -10,6 +10,7 @@ from typing import Any
 
 from utils.booleans import parse_bool
 
+
 def _coerce_bool(value: Any, default: bool = True) -> bool:
     """Retained for catalog plugin compatibility (hermes-council imports hermes_cli.moa_config._coerce_bool)."""
     return parse_bool(value, default)
