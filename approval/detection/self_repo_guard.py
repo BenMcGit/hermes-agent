@@ -17,7 +17,6 @@ from approval.detection.patterns import (
     _bash_exec_payload, _deobfuscate_shell_word_for_detection, _iter_shell_command_starts,
     _is_shell_comment_start, _read_shell_word)
 from approval.detection.parser_budget import _scan_shell
-from utils.path_safety import is_within
 
 # Mirrors current git_options.GIT_GLOBAL_OPTIONS_WITH_VALUE (9 options; pinned in tests) for v0.23.6 caches.
 _DEFAULT_GIT_GLOBAL_OPTIONS_WITH_VALUE = (
@@ -94,6 +93,12 @@ def _resolve(path_str: str, base: Path) -> Path:
     with contextlib.suppress(OSError, RuntimeError, ValueError):
         return path.resolve()
     return path
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    with contextlib.suppress(OSError, RuntimeError, ValueError):
+        return path == root or path.is_relative_to(root)
+    return False
 
 
 def _executable_name(value: str) -> str:
@@ -466,7 +471,7 @@ def _inspect_git(
         return None
     if subcommand == "worktree":  # names its victim as an argument: the cwd check does not apply
         return _inspect_git_worktree(sub_args, target, root)
-    if not is_within(target, root):
+    if not _is_within(target, root):
         return None
     if _mutates_worktree(subcommand, sub_args):
         return f"git {subcommand}"
@@ -488,7 +493,7 @@ def _inspect_git(
 def _inspect_github_cli(
     executable: str, args: list[str], current_dir: Path, env: dict[str, str], root: Path, depth: int
 ) -> str | None:
-    if not is_within(current_dir, root):
+    if not _is_within(current_dir, root):
         return None
     index = _consume_options(args, 0, frozenset({"-R", "--repo", "--hostname"}))
     is_checkout = args[index : index + 2] == ["pr", "checkout"]
