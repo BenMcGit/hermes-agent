@@ -711,9 +711,7 @@ export function useInputHandlers(ctx: InputHandlerContext): InputHandlerResult {
       lastEscRef.current = isDouble || isVoiceKey ? 0 : now
     }
 
-    const menuOpen = cState.completions.length > 0
-
-    if (handlePromptSuggestionKey(key, isVoiceKey ? null : composer.suggestion, menuOpen, cActions.setInput)) {
+    if (handlePromptSuggestionKey(key, isVoiceKey ? null : composer.suggestion, cState.completions.length > 0, cActions.setInput, composer.liveInputRef?.current)) {
       return
     }
 
