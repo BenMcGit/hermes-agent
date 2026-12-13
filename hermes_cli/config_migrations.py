@@ -745,7 +745,8 @@ def _migrate_to_49(config: dict[str, Any], results: dict[str, Any], quiet: bool)
     if _local_files_allowed():
         def clear_vercel_env() -> None:
             _c = _cfg()
-            if (_c.get_env_value_prefer_dotenv("TERMINAL_VERCEL_RUNTIME") or "").strip() == LEGACY_VERCEL_RUNTIME:
+            # The file it edits, not the reader's whole-snapshot answer.
+            if (_c.load_env().get("TERMINAL_VERCEL_RUNTIME") or "").strip() == LEGACY_VERCEL_RUNTIME:
                 _c.remove_env_value("TERMINAL_VERCEL_RUNTIME")
                 if not quiet:
                     builtins.print("  ✓ Cleared TERMINAL_VERCEL_RUNTIME from .env (was the old default; the image is used instead)")
