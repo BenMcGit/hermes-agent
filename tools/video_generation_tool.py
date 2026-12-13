@@ -20,7 +20,7 @@ from agent.video_gen_provider import (
     DEFAULT_RESOLUTION,
     error_response)
 from tools.registry import registry, tool_error
-from utils.env import parse_bool_token
+from utils.booleans import parse_bool_token
 
 logger = logging.getLogger(__name__)
 

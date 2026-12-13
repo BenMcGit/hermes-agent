@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from hermes_constants import get_hermes_home
-from utils.path_safety import is_within
+from utils.path_containment import is_within
 
 
 _DB_LOCK = threading.Lock()

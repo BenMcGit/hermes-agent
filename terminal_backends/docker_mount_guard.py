@@ -23,7 +23,7 @@ from hermes_constants import (
     get_real_home, get_routing_process_hermes_home,
 )
 from terminal_backends.config import _host_path_key
-from utils.path_safety import is_within
+from utils.path_containment import is_within
 
 # Path prefixes below a Hermes (or profile) home that are work trees; "*" matches one component.
 _WORK_TREES = (

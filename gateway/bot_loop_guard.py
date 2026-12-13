@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Callable, Deque, Dict, Hashable, Tuple
 
 from hermes_time import deadline_clock
-from utils.env import parse_bool
+from utils.booleans import parse_bool
 
 logger = logging.getLogger(__name__)
 
@@ -69,12 +69,14 @@ def settings_from_config(cfg) -> BotLoopGuardSettings:
         return BotLoopGuardSettings()
     defaults = BotLoopGuardSettings()
     return BotLoopGuardSettings(
-        enabled=parse_bool(block.get("enabled"), defaults.enabled),
+        enabled=parse_bool(str(block.get("enabled")), defaults.enabled),
         max_events=_as_positive_int(block.get("max_events"), defaults.max_events),
         window_seconds=_as_positive(block.get("window_seconds"), defaults.window_seconds),
         cooldown_seconds=_as_positive(block.get("cooldown_seconds"), defaults.cooldown_seconds),
         max_hops=_as_positive_int(block.get("max_hops"), defaults.max_hops),
-        bot_replies_expect_reply=parse_bool(block.get("bot_replies_expect_reply"), defaults.bot_replies_expect_reply),
+        bot_replies_expect_reply=parse_bool(
+            str(block.get("bot_replies_expect_reply")), defaults.bot_replies_expect_reply
+        ),
     )
 
 

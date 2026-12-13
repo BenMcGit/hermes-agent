@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from utils.env import parse_bool_token
+from utils.booleans import parse_bool_token
 
 # Same logger the code used before extraction (record parity).
 _log = logging.getLogger("hermes_cli.web_server")

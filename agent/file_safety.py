@@ -20,7 +20,7 @@ from typing import Optional
 from hermes_cli.home_data_layout import (
     CREDENTIAL_STORE_DIRS, HERMES_PROTECTED_SUBPATHS, HOME_ENV_FILES, PROXY_TOKEN_FILE, SECRET_CACHE_STORES)
 from hermes_platform.host.facts import os_family
-from utils.path_safety import is_within
+from utils.path_containment import is_within
 
 
 # The google-workspace skill's OAuth stores at the HERMES_HOME root: the live refresh token,

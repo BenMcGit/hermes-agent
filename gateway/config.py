@@ -21,7 +21,8 @@ from gateway.shutdown_watchdog import (
     DEFAULT_LOOP_WATCHDOG_TIMEOUT_S,
 )
 from utils import fast_safe_load
-from utils.env import FALSY_STRINGS, TRUTHY_STRINGS, parse_bool, parse_bool_token
+from utils.booleans import FALSY_STRINGS, parse_bool, parse_bool_token
+from utils.env import TRUTHY_STRINGS
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,7 @@ def _env_multiplex_profiles_override() -> bool | None:
     a config.yaml opt-in.
     """
     raw = os.getenv("GATEWAY_MULTIPLEX_PROFILES")
-    if not (raw or "").strip():
+    if raw is None or not raw.strip():
         return None
     parsed = parse_bool_token(raw)
     if parsed is None:

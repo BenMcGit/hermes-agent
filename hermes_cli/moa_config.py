@@ -8,7 +8,7 @@ import math
 from copy import deepcopy
 from typing import Any
 
-from utils.env import parse_bool
+from utils.booleans import parse_bool
 
 # Retained for catalog plugin compatibility (hermes-council imports hermes_cli.moa_config._coerce_bool).
 _coerce_bool = parse_bool

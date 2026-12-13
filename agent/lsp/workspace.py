@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from typing import AbstractSet, Iterable, Iterator, Optional, Set, Tuple
 
-from utils.path_safety import is_within
+from utils.path_containment import is_within
 
 logger = logging.getLogger("agent.lsp.workspace")
 
