@@ -10,8 +10,9 @@ from typing import Any
 
 from utils.booleans import parse_bool
 
-# Retained for catalog plugin compatibility (hermes-council imports hermes_cli.moa_config._coerce_bool).
-_coerce_bool = parse_bool
+def _coerce_bool(value: Any, default: bool = True) -> bool:
+    """Retained for catalog plugin compatibility (hermes-council imports hermes_cli.moa_config._coerce_bool)."""
+    return parse_bool(value, default)
 
 MOA_MARKER_PREFIX = "__HERMES_MOA_TURN_V1__"
 DEFAULT_MOA_PRESET_NAME = "default"

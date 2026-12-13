@@ -51,6 +51,7 @@ def test_migrated_bool_token_callers_and_moa_compat_alias(tmp_path, monkeypatch)
     assert _standalone_truthy("invalid") is False
 
     # Catalog plugin compatibility (hermes-council imports hermes_cli.moa_config._coerce_bool).
+    assert moa_config._coerce_bool(None) is True
     assert moa_config._coerce_bool("off", True) is False
     assert moa_config._coerce_bool("maybe", True) is True
 

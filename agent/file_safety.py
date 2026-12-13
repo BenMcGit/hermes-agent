@@ -92,7 +92,7 @@ def deny_key(path: str | Path) -> str:
 
 
 def deny_path_under(resolved: str | Path, base: str | Path) -> bool:
-    """``_is_under`` for deny lists: ``resolved`` equals ``base`` or lies below it, compared by ``deny_key``."""
+    """``is_within`` for deny lists: ``resolved`` equals ``base`` or lies below it, compared by ``deny_key``."""
     target, root = deny_key(resolved), deny_key(base)
     return target == root or target.startswith(root.rstrip(os.sep) + os.sep)
 
