@@ -20,6 +20,7 @@ from typing import Optional
 from hermes_cli.home_data_layout import (
     CREDENTIAL_STORE_DIRS, HERMES_PROTECTED_SUBPATHS, HOME_ENV_FILES, PROXY_TOKEN_FILE, SECRET_CACHE_STORES)
 from hermes_platform.host.facts import os_family
+from utils.path_safety import is_within
 
 
 # The google-workspace skill's OAuth stores at the HERMES_HOME root: the live refresh token,
@@ -112,17 +113,6 @@ def is_pseudo_filesystem_write_path(path: str) -> bool:
         return False
     key = deny_key(normalized)
     return any(key == deny_key(root) or key.startswith(deny_key(root) + "/") for root in _PSEUDO_FILESYSTEM_WRITE_ROOTS)
-
-
-def _is_under(resolved: str | Path, base: str | Path) -> bool:
-    """True when ``resolved`` equals ``base`` or lies below it (both already resolved);
-    ``Path`` inputs use ``relative_to`` (platform semantics), ``str`` a realpath prefix test."""
-    if isinstance(resolved, Path):
-        try:
-            return resolved.relative_to(base) is not None
-        except ValueError:
-            return False
-    return resolved == base or resolved.startswith(str(base) + os.sep)
 
 
 def _resolve_target(path: str) -> Optional[Path]:
@@ -465,7 +455,7 @@ def _classify_resolved_write_denial(homes: set[str], resolved: str) -> Optional[
                     return "credential"
 
     safe_roots = get_safe_write_roots()
-    if safe_roots and not any(_is_under(resolved, root) for root in safe_roots):
+    if safe_roots and not any(is_within(resolved, root) for root in safe_roots):
         return "safe_root"
 
     return None
@@ -744,7 +734,7 @@ def classify_container_mirror_target(path: str, mirror_prefix: str | None = None
     so the caller supplies ``mirror_prefix`` once it knows file tools run in a docker sandbox.
     ``None`` without a prefix or outside it, else ``target_path``/``mirror_root``/``inner_path``."""
     target, mirror = _resolve_target(path), _resolve_target(mirror_prefix) if mirror_prefix else None
-    if target is None or mirror is None or not _is_under(target, mirror):
+    if target is None or mirror is None or not is_within(target, mirror):
         return None
     return _mirror_info(target, mirror, target.relative_to(mirror).as_posix())
 

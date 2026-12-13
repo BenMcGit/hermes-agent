@@ -8,6 +8,8 @@ import math
 from copy import deepcopy
 from typing import Any
 
+from utils.env import parse_bool
+
 MOA_MARKER_PREFIX = "__HERMES_MOA_TURN_V1__"
 DEFAULT_MOA_PRESET_NAME = "default"
 
@@ -111,17 +113,6 @@ def _clean_reasoning_effort(value: Any) -> str | None:
     return "none" if parsed.get("enabled") is False else parsed.get("effort")
 
 
-def _coerce_bool(value: Any, default: bool = True) -> bool:
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        text = value.strip().lower()
-        return True if text in {"1", "true", "yes", "on"} else False if text in {"0", "false", "no", "off"} else default
-    return bool(value)
-
-
 def _slot_problem(slot: Any) -> str | None:
     """Human-readable problem for a slot ``_clean_slot`` would drop; None when complete and valid.
 
@@ -154,7 +145,7 @@ def _clean_slot(slot: Any, *, include_enabled: bool = False) -> dict[str, Any] |
         clean["reasoning_effort"] = effort
 
     if include_enabled:
-        clean["enabled"] = _coerce_bool(slot.get("enabled"), True)
+        clean["enabled"] = parse_bool(slot.get("enabled"), True)
     return clean
 
 
@@ -217,7 +208,7 @@ def _normalize_preset(raw: Any) -> dict[str, Any]:
     refs = [item for item in cleaned if item is not None]
     policy = str(raw.get("degraded_reference_policy") or "loud").strip().lower()
     return {
-        "enabled": _coerce_bool(raw.get("enabled"), True),
+        "enabled": parse_bool(raw.get("enabled"), True),
         "reference_models": refs or _default_reference_models(),
         "aggregator": _clean_slot(raw.get("aggregator")) or deepcopy(DEFAULT_MOA_AGGREGATOR),
         # None means 'don't send it — provider default applies'.

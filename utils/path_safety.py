@@ -1,8 +1,31 @@
 """Shared path validation helpers for tool implementations (skills, cron, credential files)."""
 
+import os
 import re
 from pathlib import Path
 from typing import Optional
+
+
+def is_within(path: Path | str, root: Path | str, *, resolve: bool = False) -> bool:
+    """True when *path* equals *root* or lies below it.
+
+    With ``resolve=False`` (default), compares normalized lexical components without touching
+    the filesystem or resolving symlinks. With ``resolve=True``, resolves both paths first.
+    Empty paths, cross-drive paths on Windows, and resolution errors return ``False``.
+    """
+    try:
+        path_str = os.fspath(path)
+        root_str = os.fspath(root)
+    except TypeError:
+        return False
+    if not path_str or not root_str:
+        return False
+    try:
+        target = Path(path_str).resolve() if resolve else Path(os.path.normpath(path_str))
+        base = Path(root_str).resolve() if resolve else Path(os.path.normpath(root_str))
+        return target.is_relative_to(base)
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def validate_within_dir(path: Path, root: Path) -> Optional[str]:
