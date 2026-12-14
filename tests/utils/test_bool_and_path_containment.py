@@ -81,6 +81,17 @@ def test_mixed_version_update_imports_succeed_with_preupdate_cached_utils(monkey
     assert bot_guard.settings_from_config({"gateway": {"bot_loop_guard": {"enabled": "off"}}}).enabled is False
 
 
+def test_warm_preupdate_reader_importing_bool_token_from_cold_gateway_config(monkeypatch):
+    """Reverse mixed-version skew: a v1.0.3 process with warm hermes_cli.profiles and cold
+    gateway.config imports _bool_token from the new gateway.config on demand."""
+    monkeypatch.delitem(sys.modules, "gateway.config", raising=False)
+    from gateway.config import _bool_token
+
+    assert _bool_token("yes") is True
+    assert _bool_token("off") is False
+    assert _bool_token("maybe") is None
+
+
 def test_is_within_lexical_and_relative_parent_escape(tmp_path):
     root = tmp_path / "workspace"
     child = root / "sub" / "file.txt"

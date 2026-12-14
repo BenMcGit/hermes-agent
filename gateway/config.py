@@ -21,7 +21,8 @@ from gateway.shutdown_watchdog import (
     DEFAULT_LOOP_WATCHDOG_TIMEOUT_S,
 )
 from utils import fast_safe_load
-from utils.booleans import FALSY_STRINGS, parse_bool, parse_bool_token
+from utils.booleans import FALSY_STRINGS, parse_bool
+from utils.booleans import parse_bool_token as _bool_token
 from utils.env import TRUTHY_STRINGS
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ def _env_multiplex_profiles_override() -> bool | None:
     raw = os.getenv("GATEWAY_MULTIPLEX_PROFILES")
     if raw is None or not raw.strip():
         return None
-    parsed = parse_bool_token(raw)
+    parsed = _bool_token(raw)
     if parsed is None:
         logger.warning(
             "Ignoring unrecognized GATEWAY_MULTIPLEX_PROFILES=%r "
@@ -150,6 +151,13 @@ UNAUTHORIZED_DM_BEHAVIORS = {"pair", "ignore", "decline"}
 DEFAULT_UNAUTHORIZED_DM_DECLINE_MESSAGE = (
     "Hi! I'm a personal assistant and can only chat with my owner, so I can't help you directly. Sorry!"
 )
+
+
+def _parse_multiplex_flag(value: Any) -> bool | None:
+    """Match explicit_multiplex_flag: only an explicit opt-in may skip preflight."""
+    if value is None:
+        return None
+    return parse_bool(value, True) if isinstance(value, str) else bool(value)
 
 
 def _normalize_choice(value: Any, choices: set, default: str) -> str:
@@ -881,7 +889,7 @@ class GatewayConfig:
             **{name: parse_bool(data.get(name), default) for name, default in _TOPLEVEL_BOOL_DEFAULTS.items()},
             stt_enabled=parse_bool(stt_setting("stt_enabled", "enabled"), True),
             stt_echo_transcripts=parse_bool(stt_setting("stt_echo_transcripts", "echo_transcripts"), True),
-            multiplex_profiles=None if multiplex_profiles is None else parse_bool(multiplex_profiles, True),
+            multiplex_profiles=_parse_multiplex_flag(multiplex_profiles),
             room_link_url=room_link_url if isinstance(room_link_url, str) else None,
             systemd_watchdog_seconds=systemd_watchdog_seconds,
             loop_watchdog=parse_bool(pick("loop_watchdog"), True),

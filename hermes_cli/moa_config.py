@@ -13,7 +13,10 @@ from utils.booleans import parse_bool
 
 def _coerce_bool(value: Any, default: bool = True) -> bool:
     """Retained for catalog plugin compatibility (hermes-council imports hermes_cli.moa_config._coerce_bool)."""
+    if value is not None and not isinstance(value, str):
+        return bool(value)
     return parse_bool(value, default)
+
 
 MOA_MARKER_PREFIX = "__HERMES_MOA_TURN_V1__"
 DEFAULT_MOA_PRESET_NAME = "default"
@@ -150,7 +153,7 @@ def _clean_slot(slot: Any, *, include_enabled: bool = False) -> dict[str, Any] |
         clean["reasoning_effort"] = effort
 
     if include_enabled:
-        clean["enabled"] = parse_bool(slot.get("enabled"), True)
+        clean["enabled"] = _coerce_bool(slot.get("enabled"), True)
     return clean
 
 
@@ -213,7 +216,7 @@ def _normalize_preset(raw: Any) -> dict[str, Any]:
     refs = [item for item in cleaned if item is not None]
     policy = str(raw.get("degraded_reference_policy") or "loud").strip().lower()
     return {
-        "enabled": parse_bool(raw.get("enabled"), True),
+        "enabled": _coerce_bool(raw.get("enabled"), True),
         "reference_models": refs or _default_reference_models(),
         "aggregator": _clean_slot(raw.get("aggregator")) or deepcopy(DEFAULT_MOA_AGGREGATOR),
         # None means 'don't send it — provider default applies'.
