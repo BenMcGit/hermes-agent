@@ -81,6 +81,7 @@ import {
   SessionRecoveryAborted,
   type SubmitTextOptions,
   submitWithAgentNoteFallback,
+  submitWithReplyToFallback,
   withSessionBusyRetry,
   withSessionNotFoundResume
 } from './utils'
@@ -1314,7 +1315,9 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
                 try {
                   return await submitWithAgentNoteFallback(params, sent =>
-                    requestGateway<SubmitReceipt>('prompt.submit', sent, PROMPT_SUBMIT_REQUEST_TIMEOUT_MS)
+                    submitWithReplyToFallback(sent, sent2 =>
+                      requestGateway<SubmitReceipt>('prompt.submit', sent2, PROMPT_SUBMIT_REQUEST_TIMEOUT_MS)
+                    )
                   )
                 } catch (error) {
                   // A retry whose payload no longer matches its admitted original (an attachment send
@@ -1340,7 +1343,9 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
                   try {
                     result = await submitWithAgentNoteFallback(legacyParams, sent =>
-                      requestGateway<SubmitReceipt>('prompt.submit', sent, PROMPT_SUBMIT_REQUEST_TIMEOUT_MS)
+                      submitWithReplyToFallback(sent, sent2 =>
+                        requestGateway<SubmitReceipt>('prompt.submit', sent2, PROMPT_SUBMIT_REQUEST_TIMEOUT_MS)
+                      )
                     )
                   } catch (legacyError) {
                     // "session not found" is refused before admission: nothing ran under this identityless

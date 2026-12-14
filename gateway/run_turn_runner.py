@@ -297,6 +297,19 @@ def _resolution_failure_reply(exc: Exception, platform: Platform) -> tuple[str, 
 
 
 
+def _reply_context_model_message(run_message, reply_to, persist_user_message=None):
+    """``(model input, persisted user message)`` for a Desktop quote-reply turn.
+
+    The quoted excerpt is folded into the text sent to the model only; the persisted user row
+    keeps the clean message (or unmodified multimodal parts), so the note never lands in the
+    transcript or the streamed history."""
+    from agent.reply_quote import reply_context_note, with_reply_context
+    if not reply_context_note(reply_to):
+        return run_message, persist_user_message
+    return with_reply_context(run_message, reply_to), (
+        persist_user_message if persist_user_message is not None else run_message)
+
+
 def _observed_turn_persist_message(run_message, override, live_text):
     """The durable user row for an observed-group turn: the clean text, or for a native image turn the
     pre-wrap content-part list (a str override cannot replace list content, so the wrapped list would be
@@ -1174,6 +1187,13 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         register_gateway_notify(session_key, approval_transport(self))
         try:
             run_message = self._native_image_run_message()
+            # HADESK-838: the quote frames the MODEL input only, after `api_text` and native
+            # multimodal construction. The persisted row keeps the clean text or content parts.
+            persist_user_message = (
+                _observed_turn_persist_message(run_message, persist_user_message_override, ctx.message)
+                if observed_group_context else persist_user_message_override)
+            run_message, persist_user_message = _reply_context_model_message(
+                run_message, (ctx.persist_user_display_metadata or {}).get('reply_to'), persist_user_message)
             api_message = _wrap_current_message_with_observed_context(run_message, observed_group_context)
             kwargs = {"conversation_history": agent_history, "task_id": ctx.session_id}
             from gateway.session_api_turn import api_execution
@@ -1188,12 +1208,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                                                "is_bot": bool(getattr(ctx.source, "is_bot", False))})
             if ctx.title_user_message is not None:
                 kwargs["title_user_message"] = ctx.title_user_message
-            if observed_group_context:
-                # The observed wrapper is API-only: persist the PRE-wrap turn (#137627).
-                kwargs["persist_user_message"] = _observed_turn_persist_message(
-                    run_message, persist_user_message_override, ctx.message)
-            elif persist_user_message_override is not None:
-                kwargs["persist_user_message"] = persist_user_message_override
+            if persist_user_message is not None:
+                kwargs["persist_user_message"] = persist_user_message
             if ctx.persist_user_display_kind:
                 # Internal self-injected turn: type the persisted user row so UIs render it as a
                 # timeline notice, not a user bubble (stripped from provider payloads downstream).
