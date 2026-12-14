@@ -2,6 +2,7 @@ import { RemoteSetupFields } from '@/components/remote-setup/fields'
 import type { useRemoteSetup } from '@/components/remote-setup/use-remote-setup'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 import { Loader2 } from '@/lib/icons'
 
@@ -184,6 +185,17 @@ function ConnectionEditorForm({
             }
             description={t.settings.gateway.sshHermesPathDesc}
             title={t.settings.gateway.sshHermesPathTitle}
+          />
+          <ListRow
+            action={
+              <Switch
+                aria-label="Allow agent tools"
+                checked={editor.agentExec}
+                onCheckedChange={(checked: boolean) => onEditorChange({ ...editor, agentExec: checked })}
+              />
+            }
+            description="Let your agent run terminal and file tools on this machine over SSH."
+            title="Allow agent tools"
           />
         </>
       )}

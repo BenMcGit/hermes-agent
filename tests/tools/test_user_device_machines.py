@@ -208,3 +208,16 @@ def test_create_configured_env_uses_passed_overrides_even_for_profile_prefixed_t
     assert captured["ssh_config"]["host"] == "devbox.lan"
     assert captured["ssh_config"]["port"] == 2222
     assert captured["ssh_config"]["sync_files"] is False
+
+
+def test_tool_preview_and_approval_label_named_machine():
+    from agent.display import build_tool_preview
+    from tools.user_device.binding import bind_process_owner, current_machine_id
+
+    assert build_tool_preview("terminal", {"command": "nvidia-smi", "device": "rtx"}) == "[rtx] nvidia-smi"
+    assert build_tool_preview("terminal", {"command": "nvidia-smi", "device": "agent"}) == "nvidia-smi"
+    assert build_tool_preview("read_file", {"path": "/etc/hostname", "device": "rtx"}) == "[rtx] hostname"
+    assert current_machine_id() is None
+    with bind_process_owner("chat-1", machine_id="rtx"):
+        assert current_machine_id() == "rtx"
+    assert current_machine_id() is None

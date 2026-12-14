@@ -21,6 +21,7 @@ from tools.user_device.routes import DeviceRoute, route_for_env_key, set_env_rou
 _lock = threading.Lock()
 _turn_routes: dict[str, DeviceRoute] = {}
 _process_owner: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("device_process_owner", default=None)
+_machine_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("device_machine_id", default=None)
 
 
 def current_process_owner() -> Optional[str]:
@@ -28,17 +29,23 @@ def current_process_owner() -> Optional[str]:
     return _process_owner.get()
 
 
+def current_machine_id() -> Optional[str]:
+    """Active SSH machine id when a tool call is dispatched with ``device="<id>"``."""
+    return _machine_id.get()
+
+
 @contextlib.contextmanager
-def bind_process_owner(owner_task_id: Optional[str]) -> Iterator[None]:
-    """Preserve *owner_task_id* as the owner of background processes spawned while ``task_id`` is swapped."""
-    if not owner_task_id:
-        yield
-        return
-    token = _process_owner.set(str(owner_task_id))
+def bind_process_owner(owner_task_id: Optional[str], *, machine_id: Optional[str] = None) -> Iterator[None]:
+    """Preserve *owner_task_id* (and active *machine_id*) while ``task_id`` is swapped to a device env key."""
+    owner_tok = _process_owner.set(str(owner_task_id)) if owner_task_id else None
+    machine_tok = _machine_id.set(str(machine_id)) if machine_id else None
     try:
         yield
     finally:
-        _process_owner.reset(token)
+        if machine_tok is not None:
+            _machine_id.reset(machine_tok)
+        if owner_tok is not None:
+            _process_owner.reset(owner_tok)
 
 
 def bind_turn_route(task_id: str, route: DeviceRoute) -> tuple:

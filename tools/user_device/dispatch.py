@@ -148,7 +148,7 @@ def _dispatch_ssh_machine(name: str, device: str, args: dict, kwargs: dict, call
             cleanup_vm(env_task)
         register_task_env_overrides(env_task, desired)
         record_session_cwd(env_task, "~")
-    with bind_process_owner(str(task_id) if task_id else None):
+    with bind_process_owner(str(task_id) if task_id else None, machine_id=machine["id"]):
         return call(args, {**kwargs, "task_id": env_task})
 
 

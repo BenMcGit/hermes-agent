@@ -172,6 +172,7 @@ function PortalConnectionRow({ cloudOrigin, isCurrent, kindMeta, peerHint, ...ac
       : connectionAddress(conn) || kindMeta[conn.kind].desc,
     machineVersionLine(version, versionCopy),
     agents === null ? null : pages.gateway.agents(agents),
+    conn.kind === 'ssh' && conn.agentExec ? 'Agent tools' : null,
     isPrimary ? s.primaryPill : null,
     peerHint
   ]
