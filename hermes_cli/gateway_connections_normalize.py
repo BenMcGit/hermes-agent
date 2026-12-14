@@ -446,6 +446,8 @@ def _ssh_input(data: dict, cid: str, registry: dict) -> dict:
             raise DuplicateConnection(f'A connection to this SSH host already exists ("{c["label"]}").', c["label"])
     entry = {"id": cid, "kind": "ssh", "label": data["_label"], **fields}
     if data.get("agentExec") is True:
+        if cid in ("agent", "user"):
+            raise ConnectionStoreError(f'The machine id "{cid}" is reserved; pick another label.')
         entry["agentExec"] = True
     if "token" in data:
         entry["token"] = data["token"]

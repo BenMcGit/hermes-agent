@@ -11,6 +11,7 @@ import type { CloudMachinesLoad } from './cloud-machines-state'
 import type { ConnectionKindMeta } from './connection-row'
 import type { EditorState } from './connections-registry'
 import { ListRow, Pill } from './primitives'
+import { useSshAgentToolsCopy } from './ssh-agent-tools-copy'
 
 interface ConnectionEditorFieldsProps {
   editor: EditorState
@@ -130,6 +131,7 @@ function ConnectionEditorForm({
 }: ConnectionEditorFormProps) {
   const { t } = useI18n()
   const s = t.settings.connections
+  const agentToolsCopy = useSshAgentToolsCopy()
 
   return (
     <>
@@ -189,13 +191,13 @@ function ConnectionEditorForm({
           <ListRow
             action={
               <Switch
-                aria-label="Allow agent tools"
+                aria-label={agentToolsCopy.toggleTitle}
                 checked={editor.agentExec}
                 onCheckedChange={(checked: boolean) => onEditorChange({ ...editor, agentExec: checked })}
               />
             }
-            description="Let your agent run terminal and file tools on this machine over SSH."
-            title="Allow agent tools"
+            description={agentToolsCopy.toggleDesc}
+            title={agentToolsCopy.toggleTitle}
           />
         </>
       )}

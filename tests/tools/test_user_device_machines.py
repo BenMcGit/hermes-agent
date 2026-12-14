@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from agent.conversation_loop import _stored_prompt_matches_runtime
 from agent.user_device_prompt import CONNECTED_MACHINES_HEADER, agent_user_device_block
 from hermes_cli import gateway_connections as store
@@ -221,3 +223,31 @@ def test_tool_preview_and_approval_label_named_machine():
     with bind_process_owner("chat-1", machine_id="rtx"):
         assert current_machine_id() == "rtx"
     assert current_machine_id() is None
+
+
+def test_quoted_connected_machines_heading_in_workspace_context_does_not_defeat_reuse(monkeypatch, tmp_path):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    store.save_connection({"kind": "ssh", "label": "Devbox", "host": "devbox.lan", "agentExec": True})
+    agent, _ = _build_agent(None)
+    real_block = agent_user_device_block(agent)
+    # An AGENTS.md example quoting the heading before the real generated block must not break reuse.
+    prompt = f"identity\n\n## Connected machines\nexample in AGENTS.md\n\n{real_block}\n\nModel: m\nProvider: p"
+    assert _stored_prompt_matches_runtime(agent, prompt)
+
+
+def test_reserved_machine_id_with_agent_exec_rejected_in_shared_store(monkeypatch, tmp_path):
+    from hermes_cli.gateway_connections_normalize import ConnectionStoreError
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    with pytest.raises(ConnectionStoreError):
+        store.save_connection({"kind": "ssh", "label": "Agent", "host": "a.lan", "agentExec": True})
+    with pytest.raises(ConnectionStoreError):
+        store.save_connection({"kind": "ssh", "label": "User", "host": "u.lan", "agentExec": True})
+
+
+def test_ssh_control_socket_refcount_keeps_shared_master_open_for_other_chat(tmp_path):
+    from terminal_backends.ssh import _acquire_control_socket_ref, _release_control_socket_ref
+    sock = tmp_path / "shared.sock"
+    _acquire_control_socket_ref(sock)
+    _acquire_control_socket_ref(sock)
+    assert _release_control_socket_ref(sock) is False
+    assert _release_control_socket_ref(sock) is True

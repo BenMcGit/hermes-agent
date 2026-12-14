@@ -67,14 +67,18 @@ def agent_user_device_block(agent: Any) -> str:
 
 
 def _prompt_section(prompt: str, header: str) -> str | None:
-    """Extract the complete paragraph starting with *header* (at line start) up to the next blank line."""
-    for prefix in (f"\n{header}\n", f"{header}\n"):
-        idx = prompt.find(prefix)
-        if idx == 0 or (idx > 0 and prefix.startswith("\n")):
-            start = idx + 1 if prefix.startswith("\n") else idx
-            end = prompt.find("\n\n", start)
-            return prompt[start:] if end == -1 else prompt[start:end]
-    return None
+    """Extract the last paragraph starting with *header* (at line start) up to the next blank line.
+    Searching from the end avoids matching a quoted heading inside workspace AGENTS.md before the
+    real generated block."""
+    idx = prompt.rfind(f"\n{header}\n")
+    if idx != -1:
+        start = idx + 1
+    elif prompt.startswith(f"{header}\n"):
+        start = 0
+    else:
+        return None
+    end = prompt.find("\n\n", start)
+    return prompt[start:] if end == -1 else prompt[start:end]
 
 
 def stored_prompt_matches_device(agent: Any, prompt: str) -> bool:

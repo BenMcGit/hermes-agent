@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 from typing import Iterable
@@ -90,6 +91,28 @@ def _open_control_dir() -> tuple[Path, bool]:
     return Path(tempfile.mkdtemp(prefix="hssh-", dir=min(roots, key=len))), True
 
 
+_CONTROL_SOCKET_LOCK = threading.Lock()
+_CONTROL_SOCKET_REFS: dict[str, int] = {}
+
+
+def _acquire_control_socket_ref(socket_path: Path) -> None:
+    key = str(socket_path)
+    with _CONTROL_SOCKET_LOCK:
+        _CONTROL_SOCKET_REFS[key] = _CONTROL_SOCKET_REFS.get(key, 0) + 1
+
+
+def _release_control_socket_ref(socket_path: Path) -> bool:
+    """Decrement refcount for *socket_path*; return True when the last holder released it."""
+    key = str(socket_path)
+    with _CONTROL_SOCKET_LOCK:
+        remaining = _CONTROL_SOCKET_REFS.get(key, 0) - 1
+        if remaining > 0:
+            _CONTROL_SOCKET_REFS[key] = remaining
+            return False
+        _CONTROL_SOCKET_REFS.pop(key, None)
+        return True
+
+
 class SSHEnvironment(BaseEnvironment):
     """Run commands on a remote machine over SSH.
 
@@ -130,12 +153,17 @@ class SSHEnvironment(BaseEnvironment):
             socket_key = f"{socket_key}:probe:{self._session_id}"
         _socket_id = hashlib.sha256(socket_key.encode()).hexdigest()[:16]
         self.control_socket = self.control_dir / f"{_socket_id}.sock"
+        _acquire_control_socket_ref(self.control_socket)
+        self._socket_ref_held = True
         self._sync_manager = None  # cleanup() reads it; set before anything below can raise
         self._pending_remote_kills: list[subprocess.Popen] = []  # cleanup() lets these land first
         try:
             _ensure_ssh_available()
             self._establish_connection()
         except BaseException:
+            if self._socket_ref_held:
+                self._socket_ref_held = False
+                _release_control_socket_ref(self.control_socket)
             if self._owns_control_dir:  # no instance survives to clean up this private fallback
                 shutil.rmtree(self.control_dir, ignore_errors=True)
             raise
@@ -400,6 +428,12 @@ class SSHEnvironment(BaseEnvironment):
         # first (bounded once for all of them; they were launched concurrently).
         wait_remote_kills(self._pending_remote_kills)
         self._pending_remote_kills = []
+        close_shared = True
+        if getattr(self, "_socket_ref_held", False):
+            self._socket_ref_held = False
+            close_shared = _release_control_socket_ref(self.control_socket)
+        if not close_shared:
+            return
         for socket in self._control_sockets():
             if not socket.exists():
                 continue

@@ -112,7 +112,13 @@ export function normalizeSshOwnerTokens(value: unknown): Record<string, unknown>
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
 }
 
-function sshStoredTokens(entry: { agentExec?: unknown; ownerTokens?: unknown; token?: unknown }): Partial<RegistryConnection> {
+function sshStoredTokens(
+  entry: { agentExec?: unknown; ownerTokens?: unknown; token?: unknown },
+  reservedId?: string
+): Partial<RegistryConnection> {
+  if (entry.agentExec === true && (reservedId === 'agent' || reservedId === 'user')) {
+    throw new Error(`The machine id "${reservedId}" is reserved; pick another label.`)
+  }
   const ownerTokens = normalizeSshOwnerTokens(entry.ownerTokens)
   return {
     ...(entry.agentExec === true ? { agentExec: true } : {}),
@@ -1172,7 +1178,7 @@ export function normalizeConnectionInput(input: ConnectionInput, registry: Conne
       throw new Error(`A connection to this SSH host already exists ("${sshDupe.label}").`)
     }
 
-    const entry: RegistryConnection = { id, kind: 'ssh', label, ...sshFields, ...sshStoredTokens(input) }
+    const entry: RegistryConnection = { id, kind: 'ssh', label, ...sshFields, ...sshStoredTokens(input, id) }
     return entry
   }
 
