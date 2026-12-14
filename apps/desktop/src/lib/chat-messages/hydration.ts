@@ -11,6 +11,7 @@ import { parseErrorSurface } from '@/lib/error-surface'
 import { dedupeGeneratedImageEchoesInParts } from '@/lib/generated-images'
 import { splitFencedCode } from '@/lib/markdown-preprocess'
 import { isTodoToolName } from '@/lib/todos'
+import { parseReplyTo } from '@/store/reply-target'
 import type { MessageReaction, SessionMessage } from '@/types/hermes'
 
 import {
@@ -440,6 +441,14 @@ function promptSubmission(message: SessionMessage): Pick<ChatMessage, 'submissio
 }
 
 // `session_rules/turns.py::VOICE_ASIDE_DISPLAY_METADATA_KEY`.
+// `display_metadata.reply_to` (HADESK-838): the quote a user turn replied to, stored so the
+// header renders after reload and compaction even though the original may be gone.
+function replyToField(message: SessionMessage): Pick<ChatMessage, 'replyTo'> {
+  const replyTo = message.role === 'user' ? parseReplyTo(parseDisplayMetadata(message.display_metadata)?.reply_to) : undefined
+
+  return replyTo ? { replyTo } : {}
+}
+
 function voiceAsideField(message: SessionMessage): Pick<ChatMessage, 'voiceAside'> {
   return message.role === 'user' && parseDisplayMetadata(message.display_metadata)?.voice_aside === true
     ? { voiceAside: true }
@@ -953,6 +962,7 @@ export function toChatMessages(messages: SessionMessage[]): ChatMessage[] {
       timestamp: earliestTimestamp(message.timestamp, ...parts.map(part => part.timestamp)),
       ...(rowId !== undefined ? { rowId } : {}),
       ...promptSubmission(message),
+      ...replyToField(message),
       ...voiceAsideField(message),
       ...(pendingAbsorbedRows > 0 ? { serverRowSpan: pendingAbsorbedRows + 1 } : {}),
       ...(reactions.length ? { reactions } : {}),
