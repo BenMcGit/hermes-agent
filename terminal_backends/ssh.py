@@ -170,10 +170,15 @@ class SSHEnvironment(BaseEnvironment):
         siblings = sorted(plain.parent.glob(f"{plain.stem[:8]}*.sock")) if plain.parent.is_dir() else []
         return [plain, *(s for s in siblings if s != plain)]
 
+    @property
+    def _target(self) -> str:
+        """``user@host`` when a login user is set, else ``host`` (lets ``~/.ssh/config`` supply ``User``)."""
+        return f"{self.user}@{self.host}" if self.user else self.host
+
     def _target_flags(self, port_flag: str) -> list:
         """Port/key flags shared by ssh (``-p``) and scp (``-P``)."""
         flags = [port_flag, str(self.port)] if self.port != 22 else []
-        return flags + (["-i", self.key_path] if self.key_path else [])
+        return flags + (["-o", "IdentitiesOnly=yes", "-i", self.key_path] if self.key_path else [])
 
     def _build_ssh_command(self, extra_args: list | None = None, send_env: Iterable[str] = ()) -> list:
         send_env = tuple(sorted(send_env))
@@ -190,7 +195,7 @@ class SSHEnvironment(BaseEnvironment):
         cmd.extend(arg for name in send_env for arg in ("-o", f"SendEnv={name}"))
         cmd.extend(self._target_flags("-p"))
         cmd.extend(extra_args or [])
-        cmd.append(f"{self.user}@{self.host}")
+        cmd.append(self._target)
         return cmd
 
     def _run_ssh(self, remote_cmd: str, timeout: float) -> subprocess.CompletedProcess:
@@ -207,7 +212,7 @@ class SSHEnvironment(BaseEnvironment):
             result = self._run_ssh("echo 'SSH connection established'", timeout=15)
         except subprocess.TimeoutExpired:
             raise EnvironmentConnectionError(
-                f"SSH connection to {self.user}@{self.host} timed out",
+                f"SSH connection to {self._target} timed out",
                 retry_hint=(f"Check that {self.host} is up and reachable on port {self.port} "
                             "and that sshd is running, then retry."))
         if result.returncode != 0:
@@ -215,7 +220,7 @@ class SSHEnvironment(BaseEnvironment):
             raise EnvironmentConnectionError(
                 f"SSH connection failed: {error_msg}",
                 retry_hint=(f"Check that {self.host} is up, sshd is running on port {self.port}, and "
-                            f"{self.user} can log in with the configured key, then retry — "
+                            f"{self.user or 'your SSH user'} can log in with the configured key, then retry — "
                             "the connection is re-established automatically."))
 
     def _detect_remote_home(self) -> str:
@@ -226,7 +231,9 @@ class SSHEnvironment(BaseEnvironment):
                 logger.debug("SSH: remote home = %s", result.stdout.strip())
                 self._remote_home_detected = True
                 return result.stdout.strip()
-        return "/root" if self.user == "root" else f"/home/{self.user}"
+        if self.user == "root":
+            return "/root"
+        return f"/home/{self.user}" if self.user else "~"
 
     def _ensure_remote_dirs(self) -> None:
         """Create base ~/.hermes directory tree on remote in one SSH call."""
@@ -238,10 +245,10 @@ class SSHEnvironment(BaseEnvironment):
         """Upload a single file via scp over ControlMaster."""
         self._run_ssh(f"mkdir -p {shlex.quote(str(Path(remote_path).parent))}", timeout=10)
         scp_cmd = ["scp"] + (["-o", f"ControlPath={self.control_socket}"] if _SSH_MULTIPLEX else [])
-        scp_cmd += self._target_flags("-P") + [host_path, f"{self.user}@{self.host}:{remote_path}"]
+        scp_cmd += self._target_flags("-P") + [host_path, f"{self._target}:{remote_path}"]
         result = run_capture(scp_cmd, timeout=30)
         if result.returncode != 0:
-            raise _sync_error(f"scp failed: {result.stderr.strip()}", f"File sync to {self.user}@{self.host}")
+            raise _sync_error(f"scp failed: {result.stderr.strip()}", f"File sync to {self._target}")
 
     def _ssh_bulk_upload(self, files: list[tuple[str, str]]) -> None:
         """Upload many files in one tar-over-SSH stream: local ``tar c`` piped through one SSH
@@ -397,7 +404,7 @@ class SSHEnvironment(BaseEnvironment):
             if not socket.exists():
                 continue
             with contextlib.suppress(OSError, subprocess.SubprocessError):
-                cmd = ["ssh", "-o", f"ControlPath={socket}", "-O", "exit", f"{self.user}@{self.host}"]
+                cmd = ["ssh", "-o", f"ControlPath={socket}", "-O", "exit", self._target]
                 subprocess.run(cmd, capture_output=True, timeout=5, stdin=subprocess.DEVNULL, check=False)
             with contextlib.suppress(OSError):
                 socket.unlink()

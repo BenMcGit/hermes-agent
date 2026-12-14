@@ -35,9 +35,15 @@ def _create_configured_env(
     (shared by the terminal tool, the file tools and the lazy :func:`ensure_task_env` bring-up)."""
     from terminal_backends.backends import _create_environment
     from terminal_backends.config import _is_container_backend
+    ssh_cfg = None
+    if env_type == "ssh":
+        from tools.terminal_tool import resolve_task_overrides  # health: allow PLC0415 -- breaks circular import with tools.terminal_tool
+        overrides = resolve_task_overrides(task_id)
+        merged = {**config, **{k: v for k, v in overrides.items() if k.startswith("ssh_")}} if overrides else config
+        ssh_cfg = _ssh_config_from_config(merged)
     return _create_environment(
         env_type=env_type, image=image, cwd=cwd, timeout=timeout,
-        ssh_config=_ssh_config_from_config(config) if env_type == "ssh" else None,
+        ssh_config=ssh_cfg,
         container_config=(
             _container_config_from_config(config) if _is_container_backend(env_type) else None
         ),

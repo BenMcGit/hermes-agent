@@ -8,9 +8,12 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from tools.user_device.descriptor import agent_host_summary, agent_user_device, device_tool_names
+from tools.user_device.descriptor import (
+    DEVICE_TOOL_NAMES, agent_host_summary, agent_user_device, device_tool_names)
+from tools.user_device.machines import agent_machines, machine_target
 
 USER_DEVICE_HEADER = "## User's computer"
+CONNECTED_MACHINES_HEADER = "## Connected machines"
 
 
 def user_device_block(device: Mapping[str, Any]) -> str:
@@ -38,14 +41,38 @@ def user_device_block(device: Mapping[str, Any]) -> str:
     ])
 
 
+def connected_machines_block(machines: tuple[Mapping[str, Any], ...]) -> str:
+    tools = ", ".join(DEVICE_TOOL_NAMES)
+    lines = [
+        CONNECTED_MACHINES_HEADER,
+        f"You can also run tools with a `device` parameter ({tools}) on these saved SSH machines by passing "
+        "`device=\"<id>\"`. Each machine keeps its own files, shell state and working directory, separate from "
+        f"your default machine ({agent_host_summary()}):",
+    ]
+    for machine in machines:
+        lines.append(f"- `{machine['id']}` ({machine.get('label') or machine['id']}): {machine_target(machine)} (SSH)")
+    return "\n".join(lines)
+
+
 def agent_user_device_block(agent: Any) -> str:
-    """The block for *agent*'s device; ``""`` when it was built without one."""
+    """The prompt block(s) for *agent*'s user device and enabled SSH machines; ``""`` when neither exists."""
     device = agent_user_device(agent)
-    return user_device_block(device) if device else ""
+    machines = agent_machines(agent)
+    blocks = []
+    if device:
+        blocks.append(user_device_block(device))
+    if machines:
+        blocks.append(connected_machines_block(machines))
+    return "\n\n".join(blocks)
 
 
 def stored_prompt_matches_device(agent: Any, prompt: str) -> bool:
-    """A stored prompt is reusable only when it describes the device this agent was built for
-    (or none, for an agent without one): the user toggled the setting, or another computer attached."""
-    block = agent_user_device_block(agent)
-    return block in prompt if block else USER_DEVICE_HEADER not in prompt
+    """A stored prompt is reusable only when it describes the user device and enabled SSH machines
+    this agent was built for (or none, when absent)."""
+    device = agent_user_device(agent)
+    machines = agent_machines(agent)
+    u_block = user_device_block(device) if device else ""
+    m_block = connected_machines_block(machines) if machines else ""
+    user_ok = (u_block in prompt) if u_block else (USER_DEVICE_HEADER not in prompt)
+    machines_ok = (m_block in prompt) if m_block else (CONNECTED_MACHINES_HEADER not in prompt)
+    return user_ok and machines_ok

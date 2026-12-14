@@ -53,6 +53,11 @@ def device_env_key(route: DeviceRoute, task_id: str) -> str:
     return f"user-device:{route.descriptor.get('device_id')}:{_resolve_container_alias(task_id)}"
 
 
+def ssh_machine_env_key(machine_id: str, task_id: str) -> str:
+    """Isolated terminal/file environment key for ``(machine, chat)``."""
+    return f"ssh-machine:{machine_id}:{_resolve_container_alias(task_id)}"
+
+
 def register_env_route(env_task_id: str, route: DeviceRoute) -> None:
     set_env_route(_qualify_task_key(env_task_id), route)
 

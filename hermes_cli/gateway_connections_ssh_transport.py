@@ -196,7 +196,7 @@ def host_args(endpoint: SshEndpoint) -> list[str]:
         args += ["-p", str(endpoint.port)]
     if endpoint.key_path:
         validate_key_path(endpoint.key_path)
-        args += ["-i", endpoint.key_path]
+        args += ["-o", "IdentitiesOnly=yes", "-i", endpoint.key_path]
     return args
 
 
