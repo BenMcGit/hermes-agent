@@ -36,6 +36,14 @@ def test_parse_ssh_target_handles_url_alias_and_rejects_bad_inputs():
         parse_ssh_target("ssh://alice:secret@devbox.lan")
     with pytest.raises(ConnectionStoreError):
         parse_ssh_target("ssh://devbox.lan/some/path")
+    with pytest.raises(ConnectionStoreError):
+        parse_ssh_target("alice@box:70000")
+    with pytest.raises(ConnectionStoreError):
+        parse_ssh_target("alice@box", explicit_port=70000)
+    with pytest.raises(ConnectionStoreError):
+        parse_ssh_target("alice@box", explicit_port=-1)
+    with pytest.raises(ConnectionStoreError):
+        parse_ssh_target("ssh://[::1")
 
 
 def test_machines_add_list_allow_deny_remove_roundtrip(monkeypatch, tmp_path, capsys):

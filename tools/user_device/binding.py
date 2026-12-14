@@ -10,14 +10,35 @@ process serves many profiles, and two profiles' identical task ids never share a
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import threading
-from typing import Optional
+from typing import Iterator, Optional
 
 from tools.terminal_tool import _qualify_task_key, _resolve_container_alias
 from tools.user_device.routes import DeviceRoute, route_for_env_key, set_env_route
 
 _lock = threading.Lock()
 _turn_routes: dict[str, DeviceRoute] = {}
+_process_owner: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("device_process_owner", default=None)
+
+
+def current_process_owner() -> Optional[str]:
+    """Original caller task id when device dispatch swapped ``task_id`` to a device env key."""
+    return _process_owner.get()
+
+
+@contextlib.contextmanager
+def bind_process_owner(owner_task_id: Optional[str]) -> Iterator[None]:
+    """Preserve *owner_task_id* as the owner of background processes spawned while ``task_id`` is swapped."""
+    if not owner_task_id:
+        yield
+        return
+    token = _process_owner.set(str(owner_task_id))
+    try:
+        yield
+    finally:
+        _process_owner.reset(token)
 
 
 def bind_turn_route(task_id: str, route: DeviceRoute) -> tuple:

@@ -14,13 +14,15 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
+from terminal_backends.lifecycle import cleanup_vm
 from terminal_backends.process_registry import process_registry
 from tools.context import is_interrupted
 from tools.builtin.files.v4a import PatchShape, patch_shape
 from tools.registry import tool_error
 from tools.terminal_tool import record_session_cwd, register_task_env_overrides, resolve_task_overrides
 from tools.user_device.descriptor import DEVICE_TOOL_NAMES, device_tool_names
-from tools.user_device.binding import device_env_key, register_env_route, route_for_task, ssh_machine_env_key
+from tools.user_device.binding import (
+    bind_process_owner, device_env_key, register_env_route, route_for_task, ssh_machine_env_key)
 from tools.user_device.machines import find_agent_machine, list_agent_machines, ssh_machine_overrides
 from tools.user_device.routes import CallGrant, DeviceRequestError, current_call
 
@@ -142,8 +144,12 @@ def _dispatch_ssh_machine(name: str, device: str, args: dict, kwargs: dict, call
     desired = ssh_machine_overrides(machine)
     current = resolve_task_overrides(env_task)
     if any(current.get(k) != v for k, v in desired.items()):
+        if current:
+            cleanup_vm(env_task)
         register_task_env_overrides(env_task, desired)
-    return call(args, {**kwargs, "task_id": env_task})
+        record_session_cwd(env_task, "~")
+    with bind_process_owner(str(task_id) if task_id else None):
+        return call(args, {**kwargs, "task_id": env_task})
 
 
 def device_dispatch(name: str, args: Any, kwargs: dict, tool_call_id, call: Callable[[Any, dict], Any]) -> Any:

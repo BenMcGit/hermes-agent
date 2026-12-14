@@ -87,8 +87,15 @@ def test_stored_prompt_matches_machines_for_cache_stability(monkeypatch, tmp_pat
     agent2, _ = _build_agent(None)
     assert not _stored_prompt_matches_runtime(agent2, stored)
 
-    store.remove_connection("devbox")
+    block_both = agent_user_device_block(agent2)
+    stored_both = f"identity\n\n{block_both}\n\nModel: m\nProvider: p"
+    assert _stored_prompt_matches_runtime(agent2, stored_both)
+    # Removing the last machine in sort order must NOT match via prefix substring.
     store.remove_connection("gpu")
+    agent_after_remove, _ = _build_agent(None)
+    assert not _stored_prompt_matches_runtime(agent_after_remove, stored_both)
+
+    store.remove_connection("devbox")
     agent_none, _ = _build_agent(None)
     assert not _stored_prompt_matches_runtime(agent_none, stored)
     assert _stored_prompt_matches_runtime(agent_none, "identity\n\nModel: m\nProvider: p")
@@ -151,3 +158,53 @@ def test_ssh_environment_supports_alias_without_explicit_user(monkeypatch):
         assert env._passthrough_env is False
     finally:
         env.cleanup()
+
+
+def test_dispatch_seeds_remote_home_cwd_replaces_env_on_edit_and_keeps_process_owner(monkeypatch, tmp_path):
+    from tools.terminal_tool import get_session_cwd
+    from tools.user_device.binding import current_process_owner
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    store.save_connection({"kind": "ssh", "label": "Devbox", "host": "old.lan", "agentExec": True})
+
+    cleaned = []
+    owners = []
+    monkeypatch.setattr("tools.user_device.dispatch.cleanup_vm", lambda tid: cleaned.append(tid))
+
+    def fake_call(args, kwargs):
+        owners.append((current_process_owner(), kwargs["task_id"]))
+        return json.dumps({"ok": True})
+
+    env_task = ssh_machine_env_key("devbox", "turn-9")
+    try:
+        device_dispatch("terminal", {"command": "pwd", "device": "devbox"}, {"task_id": "turn-9"}, "tc-a", fake_call)
+        assert owners[-1] == ("turn-9", env_task)
+        assert get_session_cwd(env_task) == "~"
+        assert cleaned == []
+
+        # Editing the host must evict the old cached SSH environment before registering the new target.
+        store.save_connection({"id": "devbox", "kind": "ssh", "label": "Devbox", "host": "new.lan", "agentExec": True})
+        device_dispatch("terminal", {"command": "pwd", "device": "devbox"}, {"task_id": "turn-9"}, "tc-b", fake_call)
+        assert cleaned == [env_task]
+        assert resolve_task_overrides(env_task)["ssh_host"] == "new.lan"
+    finally:
+        clear_task_env_overrides(env_task)
+
+
+def test_create_configured_env_uses_passed_overrides_even_for_profile_prefixed_task_id(monkeypatch):
+    from terminal_backends.lifecycle import _create_configured_env
+
+    captured = {}
+
+    def fake_create(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(env_type="ssh")
+
+    monkeypatch.setattr("terminal_backends.backends._create_environment", fake_create)
+    overrides = {"env_type": "ssh", "ssh_host": "devbox.lan", "ssh_user": "", "ssh_port": 2222,
+                 "ssh_sync_files": False, "ssh_passthrough_env": False, "ssh_allow_empty_user": True}
+    _create_configured_env({"env_type": "local"}, "ssh", image="", cwd="~", timeout=30,
+                           task_id="profile:work:ssh-machine:devbox:s1", host_cwd=None, overrides=overrides)
+    assert captured["ssh_config"]["host"] == "devbox.lan"
+    assert captured["ssh_config"]["port"] == 2222
+    assert captured["ssh_config"]["sync_files"] is False

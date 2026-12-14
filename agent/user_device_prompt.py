@@ -66,13 +66,24 @@ def agent_user_device_block(agent: Any) -> str:
     return "\n\n".join(blocks)
 
 
+def _prompt_section(prompt: str, header: str) -> str | None:
+    """Extract the complete paragraph starting with *header* (at line start) up to the next blank line."""
+    for prefix in (f"\n{header}\n", f"{header}\n"):
+        idx = prompt.find(prefix)
+        if idx == 0 or (idx > 0 and prefix.startswith("\n")):
+            start = idx + 1 if prefix.startswith("\n") else idx
+            end = prompt.find("\n\n", start)
+            return prompt[start:] if end == -1 else prompt[start:end]
+    return None
+
+
 def stored_prompt_matches_device(agent: Any, prompt: str) -> bool:
     """A stored prompt is reusable only when it describes the user device and enabled SSH machines
     this agent was built for (or none, when absent)."""
     device = agent_user_device(agent)
     machines = agent_machines(agent)
-    u_block = user_device_block(device) if device else ""
-    m_block = connected_machines_block(machines) if machines else ""
-    user_ok = (u_block in prompt) if u_block else (USER_DEVICE_HEADER not in prompt)
-    machines_ok = (m_block in prompt) if m_block else (CONNECTED_MACHINES_HEADER not in prompt)
+    u_block = user_device_block(device) if device else None
+    m_block = connected_machines_block(machines) if machines else None
+    user_ok = (_prompt_section(prompt, USER_DEVICE_HEADER) == u_block)
+    machines_ok = (_prompt_section(prompt, CONNECTED_MACHINES_HEADER) == m_block)
     return user_ok and machines_ok

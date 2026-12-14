@@ -7,6 +7,7 @@ enabled are available to the agent via ``device="<id>"``.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import Any, Optional
 from urllib.parse import urlsplit
@@ -14,8 +15,10 @@ from urllib.parse import urlsplit
 from hermes_cli import gateway_connections as store
 from hermes_cli.gateway_connections_normalize import (
     ConnectionStoreError,
+    _split_ssh_host,
     label_key,
-    normalize_ssh_config,
+    normalize_connection_input,
+    upsert_connection,
 )
 from hermes_cli.gateway_connections_ssh_transport import (
     SshEndpoint,
@@ -37,13 +40,24 @@ _PROBE_SCRIPT = (
 )
 
 
+def _validate_port(port: object) -> int:
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ConnectionStoreError(f"Unsafe SSH port: {port} (must be 1-65535).")
+    return port
+
+
 def parse_ssh_target(raw: str, *, explicit_port: Optional[int] = None) -> dict[str, Any]:
     """Parse ``ssh://[user@]host[:port]`` or ``[user@]host[:port]`` into validated SSH fields."""
     text = str(raw or "").strip()
     if not text:
         raise ConnectionStoreError("SSH target is required (e.g. ssh://user@host or devbox).")
+    if explicit_port is not None:
+        _validate_port(explicit_port)
     if "://" in text:
-        parts = urlsplit(text)
+        try:
+            parts = urlsplit(text)
+        except ValueError as exc:
+            raise ConnectionStoreError(f"Invalid SSH target: {exc}") from exc
         if parts.scheme.lower() != "ssh":
             raise ConnectionStoreError(f"Expected an ssh:// target, got {parts.scheme}://.")
         if parts.password is not None:
@@ -56,14 +70,15 @@ def parse_ssh_target(raw: str, *, explicit_port: Optional[int] = None) -> dict[s
             raise ConnectionStoreError(f"Invalid SSH port in target: {exc}") from exc
         host = parts.hostname or ""
         user = parts.username or ""
-        port = explicit_port if explicit_port is not None else (url_port or 22)
+        port = explicit_port if explicit_port is not None else (_validate_port(url_port) if url_port is not None else 22)
     else:
-        parsed = normalize_ssh_config({"mode": "ssh", "host": text, "port": explicit_port})
-        if not parsed:
+        cleaned = re.sub(r"^ssh\s+", "", text, flags=re.IGNORECASE).strip()
+        host, user, parsed_port = _split_ssh_host(cleaned)
+        if not host:
             raise ConnectionStoreError("SSH target needs a host.")
-        host = str(parsed.get("host") or "")
-        user = str(parsed.get("user") or "")
-        port = int(parsed.get("port") or 22)
+        if parsed_port is not None:
+            _validate_port(parsed_port)
+        port = explicit_port if explicit_port is not None else (parsed_port if parsed_port is not None else 22)
     try:
         validate_ssh_target(host, user, port)
     except SshReachError as exc:
@@ -198,10 +213,17 @@ def _cmd_add(args) -> int:
         payload["remoteHermesPath"] = args.hermes_path
     if args.remote_profile:
         payload["remoteProfile"] = args.remote_profile
-    entry, _reg = store.save_connection(payload)
-    if entry["id"] in RESERVED_DEVICE_NAMES and entry.get("agentExec"):
-        store.remove_connection(entry["id"])
-        raise ConnectionStoreError(f'The machine id "{entry["id"]}" is reserved; pick another label.')
+    saved_entry: dict[str, Any] = {}
+
+    def _atomic_add(registry: dict[str, Any]):
+        entry = normalize_connection_input(payload, registry)
+        if entry["id"] in RESERVED_DEVICE_NAMES and entry.get("agentExec"):
+            raise ConnectionStoreError(f'The machine id "{entry["id"]}" is reserved; pick another label.')
+        saved_entry.update(entry)
+        return upsert_connection(registry, entry), entry
+
+    reg = store.mutate_registry(_atomic_add)
+    entry = next(c for c in store.public_registry(reg)["connections"] if c["id"] == saved_entry["id"])
     probe = None if args.no_test else probe_ssh_machine(entry)
     out = {"saved": entry, "probe": probe}
     lines = [
