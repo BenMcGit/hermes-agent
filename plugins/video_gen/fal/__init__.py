@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 # ``(min, max)`` range (clamp); a family whose endpoint only accepts discrete values adds ``duration_enum`` (snap to nearest; None
 # stays None so the endpoint default applies); ``duration_cap_by_resolution`` lowers the ceiling per resolution enum (applied after
 # the snap/clamp). Extras: audio_native (always on; description line only),
+# default_duration (sent when the caller omits duration, where the endpoint's own default is long and costly),
 # duration_int (JSON int, default queue-API string), duration_suffix ("4s"), image_param_key (i2v key when not `image_url`),
 # image_drop_keys (i2v endpoint rejects), audio_param_key (toggle key when not `generate_audio`), resolution_aliases (tool value → endpoint enum), static_payload (always required).
 def _family(display: str, speed: str, tier: str, strengths: str, text: Optional[str], image: str, **caps: Any) -> dict[str, Any]:
@@ -103,10 +104,15 @@ FAL_FAMILIES: dict[str, dict[str, Any]] = {
                         image_drop_keys=("aspect_ratio",), aspect_ratios=("16:9", "9:16", "1:1"), durations=(3, 15), audio=True),
     # Kling 4.5 Preview (Dec 2026): integer duration 3-45, 480p (draft) / 1080p, i2v takes `start_image_url` and follows the image's
     # aspect; neither endpoint declares `seed`, `negative_prompt` or an audio toggle (output always carries an audio track).
-    "kling-v4.5-preview": _family("Kling 4.5 Preview", "~60-240s", "premium", "Kuaishou. Long single-pass clips (3-45s), native audio, 1080p or cheap 480p drafts.",
+    # i2v also takes an optional `end_image_url` (Portal #2733 admits it with `start_image_url`); the end_image flag is read once
+    # the end-frame kwarg lands (#169604) and is inert until then. An omitted duration sends 10s explicitly, matching fal's schema
+    # default (a `null` duration would run 30s), so both routes bill the same clip. An unsupported resolution (the tool's 720p default)
+    # is dropped and the endpoint renders 1080p: 10s at 1080p is ~$1.97.
+    "kling-v4.5-preview": _family("Kling 4.5 Preview", "~60-240s", "premium", "Kuaishou. Long single-pass clips (3-45s), native audio, 1080p or cheap 480p drafts. "
+                                  "Omitted duration sends 10s (~$1.97 at 1080p); omitted resolution renders 1080p.",
                                   "kling/v4.5-preview/text-to-video", "kling/v4.5-preview/image-to-video", image_param_key="start_image_url",
                                   duration_int=True, image_drop_keys=("aspect_ratio",), aspect_ratios=("21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
-                                  resolutions=("480p", "1080p"), durations=(3, 45), audio_native=True),
+                                  resolutions=("480p", "1080p"), durations=(3, 45), default_duration=10, audio_native=True, end_image=True),
     # Wan 3.0: i2v takes `start_image_url`; both modalities accept aspect_ratio (schema default "adaptive" is left to the endpoint);
     # integer duration 2-30 (None = smart duration); the audio toggle key is `audio`, not `generate_audio`; `seed` on both endpoints.
     "wan-3.0": _family("Wan 3.0", "~60-180s", "premium", "Alibaba latest gen. 2-30s clips, native audio, up to 1080p, lip-sync.",
@@ -193,6 +199,8 @@ def _build_payload(family: dict[str, Any], *, prompt: str, image_url: Optional[s
                    resolution: str, negative_prompt: Optional[str], audio: Optional[bool], seed: Optional[int]) -> dict[str, Any]:
     """Build a family-specific payload, dropping keys the family doesn't declare (unsupported enums → endpoint default)."""
     resolved = (family.get("resolution_aliases") or {}).get((resolution or "").lower(), resolution)
+    if duration is None:
+        duration = family.get("default_duration")
     clamped = _clamp_duration(family, duration, resolved) if family["durations"] else None
     payload: dict[str, Any] = {key: value for ok, key, value in (
         (prompt, "prompt", prompt),
@@ -363,7 +371,8 @@ class FALVideoGenProvider(VideoGenProvider):
 
     def list_models(self) -> list[dict[str, Any]]:
         return [{"id": fid, **{k: meta[k] for k in ("display", "speed", "strengths", "price", "tier")}, "modalities": _modalities(meta),
-                 **({"min_duration": min(d), "max_duration": max(d)} if (d := meta["durations"]) else {})}
+                 **({"min_duration": min(d), "max_duration": max(d)} if (d := meta["durations"]) else {}),
+                 **({"default_duration": meta["default_duration"]} if meta.get("default_duration") else {})}
                 for fid, meta in FAL_FAMILIES.items()]
 
     def default_model(self) -> Optional[str]:
