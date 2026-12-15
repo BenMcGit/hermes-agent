@@ -937,9 +937,9 @@ function FilePreviewWarning({ target, state, onSelectRendered, showSource }: {
 }
 
 /** A rendered Markdown file; a cited report also gets its outline and evidence. */
-function RenderedMarkdown({ filePath, text }: { filePath: string; text: string }) {
+function RenderedMarkdown({ filePath, sessionId, text }: { filePath: string; sessionId?: string; text: string }) {
   return (
-    <ReportReader text={text}>
+    <ReportReader sessionId={sessionId} text={text}>
       <MarkdownPreview filePath={filePath} text={text} />
     </ReportReader>
   )
@@ -1491,7 +1491,7 @@ export function LocalFilePreview({ autoReloadKey = 0, initialSource = false, onC
         />
         <div className="min-h-0 flex-1 overflow-auto">
           {mode === 'rendered' ? (
-            <RenderedMarkdown filePath={filePath} text={state.text} />
+            <RenderedMarkdown filePath={filePath} sessionId={sessionId} text={state.text} />
           ) : mode === 'diff' ? (
             <FileDiffPanel
               className="mx-0 mb-0 h-full max-h-none"
