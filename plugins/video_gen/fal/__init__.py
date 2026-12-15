@@ -466,7 +466,10 @@ class FALVideoGenProvider(VideoGenProvider):
                 for fid, meta in FAL_FAMILIES.items()]
 
     def default_model(self) -> Optional[str]:
-        return DEFAULT_MODEL
+        # video_generate passes this as the explicit model when video_gen.model is unset: name the family
+        # capabilities() describes (the same _resolve_family call), so an env / video_gen.fal.model selection
+        # is dispatched instead of Pixverse. #170509 owns the selection order and supersedes this line.
+        return _resolve_family(None)[0]
 
     def get_setup_schema(self) -> dict[str, Any]:
         return {"name": "FAL", "badge": "paid", "env_vars": [{"key": "FAL_KEY", "prompt": "FAL.ai API key", "url": "https://fal.ai/dashboard/keys"}],
