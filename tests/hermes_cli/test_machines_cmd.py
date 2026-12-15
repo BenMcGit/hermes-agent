@@ -119,3 +119,17 @@ def test_probe_ssh_machine_classifies_success_and_auth_failure(monkeypatch):
     assert fail["ok"] is False
     assert fail["error_kind"] == "auth-failed"
     assert "BatchMode" in fail["error"]
+
+
+def test_cli_entrypoint_saves_remote_profile_without_global_profile_collision(monkeypatch, tmp_path, capsys):
+    from hermes_cli import main as cli_main
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setattr("sys.argv", [
+        "hermes", "machines", "add", "Devbox", "ssh://alice@devbox.lan",
+        "--remote-profile", "work", "--no-test", "--json",
+    ])
+    cli_main.main()
+    out = json.loads(capsys.readouterr().out)
+    assert out["saved"]["id"] == "devbox"
+    assert out["saved"]["remoteProfile"] == "work"

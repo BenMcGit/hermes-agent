@@ -251,3 +251,27 @@ def test_ssh_control_socket_refcount_keeps_shared_master_open_for_other_chat(tmp
     _acquire_control_socket_ref(sock)
     assert _release_control_socket_ref(sock) is False
     assert _release_control_socket_ref(sock) is True
+
+
+def test_desktop_terminal_approval_batch_does_not_prepare_named_machine_calls(monkeypatch):
+    from agent.terminal_approval_batch import terminal_approval_batch, terminal_approval_runs, validate_prepared_terminal
+
+    def make_call(cid, args):
+        return SimpleNamespace(id=cid, function=SimpleNamespace(name="terminal", arguments=json.dumps(args)))
+
+    agent = SimpleNamespace(
+        session_id="s-batch", _current_turn_id="t-1", _interrupt_requested=False,
+        _parse_tool_call=None, valid_tool_names={"terminal"},
+    )
+    calls = [
+        make_call("c1", {"command": "hostname", "device": "rtx"}),
+        make_call("c2", {"command": "nvidia-smi", "device": "rtx"}),
+    ]
+    runs = list(terminal_approval_runs(agent, calls))
+    assert len(runs) == 1 and len(runs[0]) == 2  # grouped as non-batchable run
+
+    monkeypatch.setattr("gateway.session_context.get_session_env", lambda k, d=None: "desktop" if k == "HERMES_SESSION_SOURCE" else d)
+    monkeypatch.setattr("approval.gate._gateway_notify_cb", lambda _k: (lambda *_a, **_kw: None))
+    with terminal_approval_batch(agent, calls, [], "task-1"):
+        # device_dispatch strips "device" before calling _handle_terminal; must not raise.
+        validate_prepared_terminal({"command": "hostname"})

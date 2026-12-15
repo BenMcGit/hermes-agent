@@ -306,7 +306,7 @@ def register_cli(parser) -> None:
     p_add.add_argument("--key", default="", help="Path to an SSH private key")
     p_add.add_argument("--port", type=int, default=None, help="SSH port (overrides port in target)")
     p_add.add_argument("--hermes-path", default="", help="Path to hermes on the remote machine")
-    p_add.add_argument("--profile", dest="remote_profile", default="", help="Remote Hermes profile name")
+    p_add.add_argument("--remote-profile", dest="remote_profile", default="", help="Remote Hermes profile name")
     p_add.add_argument("--no-agent", action="store_true", help="Save without enabling agent tool access")
     p_add.add_argument("--no-test", action="store_true", help="Skip the SSH reachability probe after saving")
     add_json_flag(p_add, "Output JSON")
