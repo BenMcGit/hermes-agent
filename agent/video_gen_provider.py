@@ -129,6 +129,35 @@ def save_url_video(
     )
 
 
+class MediaArgumentError(ValueError):
+    """A caller-supplied media argument is malformed; refused rather than coerced away (message is model-safe)."""
+
+
+def checked_media_list(name: str, value: Any) -> Optional[list[str]]:
+    """A ``reference_*_urls`` argument, validated BEFORE any normalization: ``None`` / ``[]`` mean omitted; a string is
+    one item; otherwise every item must be a non-blank string. Anything else raises :class:`MediaArgumentError`, so a
+    blank or malformed entry never silently turns a reference job into a billed text-to-video job."""
+    if value is None:
+        return None
+    items = [value] if isinstance(value, str) else value if isinstance(value, (list, tuple)) else None
+    if items is None:
+        raise MediaArgumentError(f"{name} must be a list of URL or file-path strings, not {type(value).__name__}.")
+    bad = [i for i, item in enumerate(items) if not (isinstance(item, str) and item.strip())]
+    if bad:
+        raise MediaArgumentError(f"{name}[{bad[0]}] is empty or not a string; pass a URL or file path for every entry, or omit {name}.")
+    return [item.strip() for item in items] or None
+
+
+def checked_media_str(name: str, value: Any) -> Optional[str]:
+    """An ``end_image_url`` / ``camera_motion`` argument: ``None`` means omitted; otherwise a non-blank string, else
+    :class:`MediaArgumentError` (a blank value is refused, not read as \"not given\")."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise MediaArgumentError(f"{name} must be a non-empty string; omit it instead of passing an empty value.")
+    return value.strip()
+
+
 def success_response(
     *, video: str, model: str, prompt: str, modality: str = "text", aspect_ratio: str = "",
     duration: int = 0, provider: str, extra: Optional[dict[str, Any]] = None,

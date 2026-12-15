@@ -154,6 +154,9 @@ class TestUnifiedDispatch:
         ({"reference_image_urls": ["https://e/1.png", "https://e/2.png", "https://e/3.png", "https://e/4.png"]}, "at most 3"),
         ({"image_url": "https://e/s.png", "end_image_url": "https://e/e.png"}, "end frame"),
         ({"camera_motion": "dolly_in"}, "no camera controls"),
+        ({"reference_image_urls": ["https://e/1.png", "  "]}, "reference_image_urls[1] is empty"),  # never dropped into a text job
+        ({"reference_video_urls": {"url": "https://e/v.mp4"}}, "must be a list"),
+        ({"image_url": "https://e/s.png", "end_image_url": ""}, "end_image_url must be a non-empty string"),
     ])
     def test_inputs_the_model_does_not_take_are_refused_not_dropped(self, args, error):
         """An undeclared reference list, end frame or camera move fails the call; the provider is never reached."""
@@ -175,3 +178,11 @@ class TestUnifiedDispatch:
         frames = {"image_url": "https://e/s.png", "end_image_url": "https://e/e.png", "camera_motion": "dolly_in"}
         assert self._run({"prompt": "a dog", **frames}, configured="fake")["success"] is True
         assert {k: provider.last_kwargs.get(k) for k in frames} == frames
+
+    def test_a_held_back_input_is_refused_with_the_providers_reason(self):
+        provider = _RecordingProvider()
+        provider.capabilities = lambda: {"modalities": ["text", "image"], "max_reference_audios": 0,
+                                         "unsupported_reasons": {"reference_audio_urls": "waits on a gateway update; set FAL_KEY"}}
+        video_gen_registry.register_provider(provider)
+        result = self._run({"prompt": "a dog", "reference_audio_urls": ["/x/a.wav"]}, configured="fake")
+        assert result["error"] == "reference_audio_urls: waits on a gateway update; set FAL_KEY." and provider.last_kwargs == {}
