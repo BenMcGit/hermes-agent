@@ -1178,7 +1178,13 @@ export function normalizeConnectionInput(input: ConnectionInput, registry: Conne
       throw new Error(`A connection to this SSH host already exists ("${sshDupe.label}").`)
     }
 
-    const entry: RegistryConnection = { id, kind: 'ssh', label, ...sshFields, ...sshStoredTokens(input, id) }
+    const entry: RegistryConnection = {
+      id,
+      kind: 'ssh',
+      label,
+      ...sshFields,
+      ...sshStoredTokens({ agentExec: input.agentExec, token: input.token }, id)
+    }
     return entry
   }
 

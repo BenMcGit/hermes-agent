@@ -275,3 +275,19 @@ def test_desktop_terminal_approval_batch_does_not_prepare_named_machine_calls(mo
     with terminal_approval_batch(agent, calls, [], "task-1"):
         # device_dispatch strips "device" before calling _handle_terminal; must not raise.
         validate_prepared_terminal({"command": "hostname"})
+
+
+def test_unsafe_dash_host_is_filtered_and_ssh_command_terminates_options(monkeypatch, tmp_path):
+    from terminal_backends.ssh import SSHEnvironment
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    store.save_connection({"kind": "ssh", "label": "Bad", "host": "-oProxyCommand=id", "agentExec": True})
+    assert list_agent_machines() == ()
+
+    monkeypatch.setattr(SSHEnvironment, "_establish_connection", lambda self: None)
+    env = SSHEnvironment(host="devbox", user="", probe_only=True)
+    try:
+        cmd = env._build_ssh_command()
+        assert cmd[-2:] == ["--", "devbox"]
+    finally:
+        env.cleanup()

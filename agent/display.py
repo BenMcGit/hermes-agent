@@ -505,8 +505,8 @@ def build_tool_preview(tool_name: str, args: dict, max_len: int | None = None) -
     preview = builder(args, max_len) if builder is not None else _primary_arg_preview(tool_name, args, max_len)
     if not preview:
         return None
-    device = args.get("device") if isinstance(args, dict) else None
-    if isinstance(device, str) and (dev := device.strip()) and dev != "agent":
+    from tools.user_device.descriptor import remote_device_name  # health: allow PLC0415 -- leaf descriptor helper
+    if dev := remote_device_name(args):
         preview = f"[{dev}] {preview}"
         if max_len > 0 and len(preview) > max_len:
             preview = _tail_trunc(preview, max_len)

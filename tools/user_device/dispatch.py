@@ -12,6 +12,7 @@ started may still be read).
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any, Callable
 
 from terminal_backends.lifecycle import cleanup_vm
@@ -23,7 +24,7 @@ from tools.terminal_tool import record_session_cwd, register_task_env_overrides,
 from tools.user_device.descriptor import DEVICE_TOOL_NAMES, device_tool_names
 from tools.user_device.binding import (
     bind_process_owner, device_env_key, register_env_route, route_for_task, ssh_machine_env_key)
-from tools.user_device.machines import find_agent_machine, list_agent_machines, ssh_machine_overrides
+from tools.user_device.machines import list_agent_machines, ssh_machine_overrides
 from tools.user_device.routes import CallGrant, DeviceRequestError, current_call
 
 NOT_CONNECTED_ERROR = (
@@ -129,25 +130,30 @@ def _ensure_device_env(route, env_task: str) -> None:
         record_session_cwd(env_task, str(route.descriptor.get("cwd") or ""))
 
 
+_ssh_bind_lock = threading.Lock()
+
+
 def _dispatch_ssh_machine(name: str, device: str, args: dict, kwargs: dict, call: Callable[[Any, dict], Any]) -> Any:
     task_id = kwargs.get("task_id")
-    machine = find_agent_machine(device)
+    machines = list_agent_machines()
+    machine = next((m for m in machines if m["id"] == device), None)
     if machine is None:
         choices = ['"agent"']
         if route_for_task(task_id) is not None:
             choices.append('"user"')
-        choices.extend(f'"{m["id"]}"' for m in list_agent_machines())
+        choices.extend(f'"{m["id"]}"' for m in machines)
         return tool_error(f"Unknown or disabled device {device!r}. Valid choices: {', '.join(choices)}.")
     if name not in DEVICE_TOOL_NAMES:
         return tool_error(f'device="{device}" is not supported for {name}.')
     env_task = ssh_machine_env_key(machine["id"], str(task_id or "default"))
     desired = ssh_machine_overrides(machine)
-    current = resolve_task_overrides(env_task)
-    if any(current.get(k) != v for k, v in desired.items()):
-        if current:
-            cleanup_vm(env_task)
-        register_task_env_overrides(env_task, desired)
-        record_session_cwd(env_task, "~")
+    with _ssh_bind_lock:
+        current = resolve_task_overrides(env_task)
+        if any(current.get(k) != v for k, v in desired.items()):
+            if current:
+                cleanup_vm(env_task)
+            register_task_env_overrides(env_task, desired)
+            record_session_cwd(env_task, "~")
     with bind_process_owner(str(task_id) if task_id else None, machine_id=machine["id"]):
         return call(args, {**kwargs, "task_id": env_task})
 

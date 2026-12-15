@@ -278,7 +278,8 @@ def validate_prepared_terminal(args):
 
 
 def _is_non_agent_device(args) -> bool:
-    return isinstance(args, dict) and args.get("device") not in (None, "", "agent")
+    from tools.user_device.descriptor import remote_device_name  # health: allow PLC0415 -- leaf descriptor helper
+    return remote_device_name(args) is not None
 
 
 def terminal_approval_runs(agent, calls):
@@ -288,7 +289,7 @@ def terminal_approval_runs(agent, calls):
 
     def is_terminal(call):
         pc = _parse_tool_call(agent, call, flatten_probe=True)
-        return pc.name == "terminal" and pc.parse_error is None and not _is_non_agent_device(pc.args)
+        return pc.name == "terminal" and pc.parse_error is None and not _is_non_agent_device(getattr(pc, "args", None))
 
     for _, run in groupby(calls, key=is_terminal):
         yield list(run)
@@ -308,7 +309,7 @@ def terminal_approval_batch(agent, calls, messages, task_id):
     # device calls (whose env_type and [machine: ...] approval label are resolved in
     # device_dispatch), and malformed calls with the established sequential path.
     ids = [pc.ref(task_id).call_id for pc in parsed]
-    if (any(pc.name != "terminal" or pc.parse_error is not None or _is_non_agent_device(pc.args) for pc in parsed)
+    if (any(pc.name != "terminal" or pc.parse_error is not None or _is_non_agent_device(getattr(pc, "args", None)) for pc in parsed)
             or not all(ids) or len(set(ids)) != len(ids)):
         yield
         return

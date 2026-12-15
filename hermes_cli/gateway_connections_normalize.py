@@ -296,6 +296,7 @@ def normalize_disconnected_cloud_machines(raw: Any) -> list[dict[str, str]]:
 
 
 _SSH_OWNERSHIP_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+RESERVED_DEVICE_NAMES = frozenset({"agent", "user"})
 
 
 def normalize_ssh_owner_tokens(value: Any) -> Optional[dict]:
@@ -446,7 +447,7 @@ def _ssh_input(data: dict, cid: str, registry: dict) -> dict:
             raise DuplicateConnection(f'A connection to this SSH host already exists ("{c["label"]}").', c["label"])
     entry = {"id": cid, "kind": "ssh", "label": data["_label"], **fields}
     if data.get("agentExec") is True:
-        if cid in ("agent", "user"):
+        if cid in RESERVED_DEVICE_NAMES:
             raise ConnectionStoreError(f'The machine id "{cid}" is reserved; pick another label.')
         entry["agentExec"] = True
     if "token" in data:

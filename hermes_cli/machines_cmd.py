@@ -17,8 +17,6 @@ from hermes_cli.gateway_connections_normalize import (
     ConnectionStoreError,
     _split_ssh_host,
     label_key,
-    normalize_connection_input,
-    upsert_connection,
 )
 from hermes_cli.gateway_connections_ssh_transport import (
     SshEndpoint,
@@ -32,7 +30,7 @@ from hermes_cli.gateway_connections_ssh_transport import (
     validate_key_path,
     validate_ssh_target,
 )
-from tools.user_device.machines import RESERVED_DEVICE_NAMES
+from tools.user_device.machines import machine_target
 
 _PROBE_SCRIPT = (
     "uname -s; uname -m; hostname; "
@@ -111,12 +109,15 @@ def _format_target(entry: dict[str, Any]) -> str:
     if kind == "local":
         return "this machine"
     if kind == "ssh":
-        host = str(entry.get("host") or "")
-        user = str(entry.get("user") or "")
-        port = int(entry.get("port") or 22)
-        base = f"{user}@{host}" if user else host
-        return f"ssh://{base}:{port}" if port != 22 else f"ssh://{base}"
+        return f"ssh://{machine_target(entry)}"
     return str(entry.get("url") or "")
+
+
+def _probe_summary(res: dict[str, Any]) -> str:
+    if res["ok"]:
+        hermes_note = f"hermes: {res['hermes_path']}" if res["hermes_installed"] else "hermes: not on PATH"
+        return f"{res['os']} {res['arch']} ({res['hostname']}) · {hermes_note}"
+    return f"[{res['error_kind']}] {res['error']}"
 
 
 def probe_ssh_machine(entry: dict[str, Any], *, timeout_s: float = 15.0) -> dict[str, Any]:
@@ -213,17 +214,7 @@ def _cmd_add(args) -> int:
         payload["remoteHermesPath"] = args.hermes_path
     if args.remote_profile:
         payload["remoteProfile"] = args.remote_profile
-    saved_entry: dict[str, Any] = {}
-
-    def _atomic_add(registry: dict[str, Any]):
-        entry = normalize_connection_input(payload, registry)
-        if entry["id"] in RESERVED_DEVICE_NAMES and entry.get("agentExec"):
-            raise ConnectionStoreError(f'The machine id "{entry["id"]}" is reserved; pick another label.')
-        saved_entry.update(entry)
-        return upsert_connection(registry, entry), entry
-
-    reg = store.mutate_registry(_atomic_add)
-    entry = next(c for c in store.public_registry(reg)["connections"] if c["id"] == saved_entry["id"])
+    entry, _reg = store.save_connection(payload)
     probe = None if args.no_test else probe_ssh_machine(entry)
     out = {"saved": entry, "probe": probe}
     lines = [
@@ -231,11 +222,8 @@ def _cmd_add(args) -> int:
         f"[agent:{'on' if entry.get('agentExec') else 'off'}]"
     ]
     if probe is not None:
-        if probe["ok"]:
-            hermes_note = f"hermes: {probe['hermes_path']}" if probe["hermes_installed"] else "hermes: not on PATH"
-            lines.append(f"Reachable: {probe['os']} {probe['arch']} ({probe['hostname']}) · {hermes_note}")
-        else:
-            lines.append(f"Probe failed ({probe['error_kind']}): {probe['error']}")
+        prefix = "Reachable: " if probe["ok"] else "Probe failed "
+        lines.append(f"{prefix}{_probe_summary(probe)}")
     _emit(out, as_json=args.json, lines=lines)
     return 0 if (probe is None or probe["ok"]) else 1
 
@@ -255,8 +243,6 @@ def _cmd_set_agent(args, *, allow: bool) -> int:
     entry = _resolve_entry(args.name)
     if entry["kind"] != "ssh":
         raise ConnectionStoreError(f'Machine "{entry["label"]}" is {entry["kind"]}, not an SSH machine.')
-    if allow and entry["id"] in RESERVED_DEVICE_NAMES:
-        raise ConnectionStoreError(f'The machine id "{entry["id"]}" is reserved and cannot be enabled as a device.')
     updated, _reg = store.save_connection({"id": entry["id"], "kind": "ssh", "label": entry["label"],
                                            "agentExec": allow})
     state = "enabled" if allow else "disabled"
@@ -282,11 +268,8 @@ def _cmd_test(args) -> int:
     results = [probe_ssh_machine(entry) for entry in entries]
     lines = []
     for res in results:
-        if res["ok"]:
-            hermes_note = f"hermes: {res['hermes_path']}" if res["hermes_installed"] else "hermes: not on PATH"
-            lines.append(f"OK   {res['id']:<18} {res['os']} {res['arch']} ({res['hostname']}) · {hermes_note}")
-        else:
-            lines.append(f"FAIL {res['id']:<18} [{res['error_kind']}] {res['error']}")
+        tag = "OK  " if res["ok"] else "FAIL"
+        lines.append(f"{tag} {res['id']:<18} {_probe_summary(res)}")
     _emit({"results": results}, as_json=args.json, lines=lines)
     return 0 if all(r["ok"] for r in results) else 1
 

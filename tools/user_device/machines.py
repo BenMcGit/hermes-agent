@@ -11,22 +11,31 @@ import logging
 from typing import Any, Mapping, Optional
 
 from hermes_cli.gateway_connections import read_registry
+from hermes_cli.gateway_connections_normalize import RESERVED_DEVICE_NAMES
+from hermes_cli.gateway_connections_ssh_transport import SshReachError, validate_key_path, validate_ssh_target
 
 logger = logging.getLogger(__name__)
 
-RESERVED_DEVICE_NAMES = frozenset({"agent", "user"})
 
-
-def _machine_entry(entry: Mapping[str, Any]) -> dict[str, Any]:
-    port = entry.get("port")
-    return {
-        "id": str(entry["id"]),
-        "label": str(entry.get("label") or entry["id"]),
-        "host": str(entry["host"]),
-        "user": str(entry.get("user") or ""),
-        "port": int(port) if isinstance(port, int) and 0 < port <= 65535 else 22,
-        "key_path": str(entry.get("keyPath") or ""),
-    }
+def _machine_entry(entry: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    if entry.get("kind") != "ssh" or entry.get("agentExec") is not True:
+        return None
+    mid = str(entry.get("id") or "").strip()
+    host = str(entry.get("host") or "").strip()
+    if not mid or not host or mid in RESERVED_DEVICE_NAMES:
+        return None
+    user = str(entry.get("user") or "").strip()
+    port = int(entry.get("port") or 22)
+    key_path = str(entry.get("keyPath") or "").strip()
+    try:
+        validate_ssh_target(host, user, port)
+        if key_path:
+            validate_key_path(key_path)
+    except SshReachError as exc:
+        logger.warning("Skipping unsafe SSH machine %r: %s", mid, exc)
+        return None
+    label = " ".join(str(entry.get("label") or mid).split()) or mid
+    return {"id": mid, "label": label, "host": host, "user": user, "port": port, "key_path": key_path}
 
 
 def list_agent_machines() -> tuple[dict[str, Any], ...]:
@@ -37,10 +46,8 @@ def list_agent_machines() -> tuple[dict[str, Any], ...]:
         logger.debug("Could not read saved machines for agent device list", exc_info=True)
         return ()
     rows = [
-        _machine_entry(entry)
-        for entry in registry.get("connections") or ()
-        if (isinstance(entry, Mapping) and entry.get("kind") == "ssh" and entry.get("agentExec") is True
-            and entry.get("host") and entry.get("id") and entry.get("id") not in RESERVED_DEVICE_NAMES)
+        item for entry in (registry.get("connections") or ())
+        if isinstance(entry, Mapping) and (item := _machine_entry(entry)) is not None
     ]
     rows.sort(key=lambda item: item["id"])
     return tuple(rows)
